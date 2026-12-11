@@ -46,6 +46,7 @@ const playerDesc = document.getElementById('playerDesc');
 const playerIframeCode = document.getElementById('playerIframeCode');
 const iframeStage = document.getElementById('iframeStage');
 const playerFavBtn = document.getElementById('playerFavBtn');
+const playerDownloadBtn = document.getElementById('playerDownloadBtn');
 const playerReloadBtn = document.getElementById('playerReloadBtn');
 const playerFullscreenBtn = document.getElementById('playerFullscreenBtn');
 const playerCloseBtn = document.getElementById('playerCloseBtn');
@@ -125,6 +126,115 @@ function isSafeIframeUrl(url) {
     return u.protocol === 'https:' || u.protocol === 'http:';
   } catch {
     return false;
+  }
+}
+
+/**
+ * Extracts a validated iframe src URL from the game's iframe HTML string.
+ * @param {string} iframeMarkup
+ * @returns {string | null}
+ */
+function extractIframeSrc(iframeMarkup) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(iframeMarkup, 'text/html');
+  const parsed = doc.querySelector('iframe');
+  if (!parsed) return null;
+  const rawSrc = (parsed.getAttribute('src') || '').trim();
+  return isSafeIframeUrl(rawSrc) ? rawSrc : null;
+}
+
+/**
+ * Escapes HTML special characters for safe interpolation inside generated HTML wrappers.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeHtml(value) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Generates a standalone HTML wrapper fallback when a game points to a cross-origin URL.
+ * @param {GameEntry} game
+ * @param {string} srcUrl
+ * @returns {string}
+ */
+function buildStandaloneWrapperHtml(game, srcUrl) {
+  const safeTitle = escapeHtml(game.title);
+  const safeSrc = escapeHtml(srcUrl);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle}</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0e1117; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+  </style>
+</head>
+<body>
+  <iframe src="${safeSrc}" title="${safeTitle}" allowfullscreen allow="fullscreen; autoplay" referrerpolicy="no-referrer"></iframe>
+</body>
+</html>
+`;
+}
+
+/**
+ * Downloads the game as a standalone .html file.
+ * Fetches the full HTML source for local/CORS-enabled games, or falls back to a clean full-viewport iframe wrapper.
+ * @param {GameEntry} game
+ * @param {HTMLButtonElement} [triggerBtn]
+ * @param {string} [idleLabel]
+ * @param {string} [doneLabel]
+ */
+async function downloadGameHtml(game, triggerBtn, idleLabel = 'Download HTML', doneLabel = 'Downloaded') {
+  const srcUrl = extractIframeSrc(game.iframe);
+  if (!srcUrl) return;
+
+  if (triggerBtn) triggerBtn.disabled = true;
+
+  let htmlContent = '';
+  try {
+    const resolved = new URL(srcUrl, window.location.origin);
+    if (resolved.origin === window.location.origin) {
+      const res = await fetch(resolved.href);
+      if (res.ok) {
+        htmlContent = await res.text();
+      }
+    }
+  } catch {
+    // Fall back to standalone iframe wrapper below
+  }
+
+  if (!htmlContent) {
+    htmlContent = buildStandaloneWrapperHtml(game, srcUrl);
+  }
+
+  const slug = game.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'game';
+
+  const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = `${slug}.html`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+
+  if (triggerBtn) {
+    triggerBtn.disabled = false;
+    triggerBtn.textContent = doneLabel;
+    setTimeout(() => {
+      triggerBtn.textContent = idleLabel;
+    }, 1400);
   }
 }
 
@@ -328,7 +438,16 @@ function renderCatalog() {
     favBtn.textContent = isFav ? '★' : '☆';
     favBtn.addEventListener('click', () => toggleFavorite(game.id));
 
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = 'fav-icon-btn';
+    dlBtn.title = `Download ${game.title} as HTML`;
+    dlBtn.setAttribute('aria-label', `Download ${game.title} as HTML`);
+    dlBtn.textContent = '↓';
+    dlBtn.addEventListener('click', () => downloadGameHtml(game, dlBtn, '↓', '✓'));
+
     actions.appendChild(playBtn);
+    actions.appendChild(dlBtn);
     actions.appendChild(favBtn);
 
     if (game.isCustom) {
@@ -496,6 +615,10 @@ document.querySelectorAll('.nav-link[data-nav]').forEach(link => {
 // Player Controls
 playerFavBtn.addEventListener('click', () => {
   if (activeGame) toggleFavorite(activeGame.id);
+});
+
+playerDownloadBtn.addEventListener('click', () => {
+  if (activeGame) downloadGameHtml(activeGame, playerDownloadBtn, 'Download HTML', 'Downloaded');
 });
 
 playerReloadBtn.addEventListener('click', () => {
