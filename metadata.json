@@ -1,0 +1,6 @@
+{
+  "name": "ArcadeShelf",
+  "description": "Unblocked browser games arcade powered by an iframe JSON catalog.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mine Grid</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --surface: #171d26;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    .shell {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 12px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 396px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .stats { display: flex; gap: 16px; }
+    .stats strong { color: var(--accent); margin-left: 6px; }
+    .actions { display: flex; gap: 8px; }
+    button {
+      background: #232b38;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.active { background: var(--accent); color: #051e2b; border-color: transparent; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 4px;
+      width: 100%;
+      max-width: 396px;
+      aspect-ratio: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .cell {
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.06);
+      background: #242d3b;
+      color: var(--text);
+      font-weight: 800;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .cell:hover:not(.revealed) { background: #2f3b4d; }
+    .cell.revealed { background: #121720; border-color: rgba(255,255,255,0.03); cursor: default; }
+    .cell.mine { background: #991b1b; color: #fee2e2; }
+    .cell.flagged { background: #2b3545; color: #f59e0b; }
+    .n1 { color: #38bdf8; }
+    .n2 { color: #34d399; }
+    .n3 { color: #f87171; }
+    .n4 { color: #a78bfa; }
+    .n5 { color: #fb923c; }
+    .status { font-size: 13px; color: var(--muted); min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div class="stats">
+        <span>Mines<strong id="minesLeft">10</strong></span>
+        <span>Time<strong id="timer">0s</strong></span>
+      </div>
+      <div class="actions">
+        <button id="flagModeBtn" type="button">Flag: Off</button>
+        <button id="resetBtn" type="button">New Grid</button>
+      </div>
+    </div>
+
+    <div id="grid" class="grid"></div>
+    <p id="status" class="status">Left-click to reveal a tile. Right-click or use Flag mode to mark mines.</p>
+  </div>
+
+  <script>
+    const SIZE = 9;
+    const MINES = 10;
+    const gridEl = document.getElementById('grid');
+    const minesLeftEl = document.getElementById('minesLeft');
+    const timerEl = document.getElementById('timer');
+    const statusEl = document.getElementById('status');
+    const flagModeBtn = document.getElementById('flagModeBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let board = [];
+    let flagMode = false;
+    let gameOver = false;
+    let firstClick = true;
+    let seconds = 0;
+    let timerId = null;
+
+    function init() {
+      clearInterval(timerId);
+      timerId = null;
+      seconds = 0;
+      timerEl.textContent = '0s';
+      gameOver = false;
+      firstClick = true;
+      statusEl.textContent = 'Left-click to reveal a tile. Right-click or use Flag mode to mark mines.';
+      board = Array.from({ length: SIZE }, () =>
+        Array.from({ length: SIZE }, () => ({ mine: false, revealed: false, flagged: false, adj: 0 }))
+      );
+      render();
+    }
+
+    function placeMines(safeR, safeC) {
+      let placed = 0;
+      while (placed < MINES) {
+        const r = Math.floor(Math.random() * SIZE);
+        const c = Math.floor(Math.random() * SIZE);
+        if ((Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) || board[r][c].mine) continue;
+        board[r][c].mine = true;
+        placed++;
+      }
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (board[r][c].mine) continue;
+          let count = 0;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = r + dr, nc = c + dc;
+              if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc].mine) count++;
+            }
+          }
+          board[r][c].adj = count;
+        }
+      }
+    }
+
+    function reveal(r, c) {
+      if (gameOver) return;
+      const cell = board[r][c];
+      if (cell.revealed || cell.flagged) return;
+
+      if (firstClick) {
+        firstClick = false;
+        placeMines(r, c);
+        timerId = setInterval(() => {
+          seconds++;
+          timerEl.textContent = `${seconds}s`;
+        }, 1000);
+      }
+
+      cell.revealed = true;
+      if (cell.mine) {
+        gameOver = true;
+        clearInterval(timerId);
+        board.forEach(row => row.forEach(x => { if (x.mine) x.revealed = true; }));
+        statusEl.textContent = 'Mine triggered. Click New Grid to try again.';
+        render();
+        return;
+      }
+
+      if (cell.adj === 0) {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) reveal(nr, nc);
+          }
+        }
+      }
+
+      checkWin();
+      render();
+    }
+
+    function toggleFlag(r, c) {
+      if (gameOver || board[r][c].revealed) return;
+      board[r][c].flagged = !board[r][c].flagged;
+      render();
+    }
+
+    function checkWin() {
+      let unrevealedSafe = 0;
+      board.forEach(row => row.forEach(x => { if (!x.mine && !x.revealed) unrevealedSafe++; }));
+      if (unrevealedSafe === 0) {
+        gameOver = true;
+        clearInterval(timerId);
+        statusEl.textContent = `Grid cleared in ${seconds}s!`;
+      }
+    }
+
+    function render() {
+      gridEl.innerHTML = '';
+      let flags = 0;
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          const cell = board[r][c];
+          if (cell.flagged) flags++;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cell';
+          if (cell.revealed) {
+            btn.classList.add('revealed');
+            if (cell.mine) {
+              btn.classList.add('mine');
+              btn.textContent = 'X';
+            } else if (cell.adj > 0) {
+              btn.classList.add(`n${cell.adj}`);
+              btn.textContent = String(cell.adj);
+            }
+          } else if (cell.flagged) {
+            btn.classList.add('flagged');
+            btn.textContent = 'F';
+          }
+          btn.addEventListener('click', () => {
+            if (flagMode) toggleFlag(r, c);
+            else reveal(r, c);
+          });
+          btn.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            toggleFlag(r, c);
+          });
+          gridEl.appendChild(btn);
+        }
+      }
+      minesLeftEl.textContent = String(Math.max(0, MINES - flags));
+    }
+
+    flagModeBtn.addEventListener('click', () => {
+      flagMode = !flagMode;
+      flagModeBtn.textContent = flagMode ? 'Flag: On' : 'Flag: Off';
+      flagModeBtn.classList.toggle('active', flagMode);
+    });
+    resetBtn.addEventListener('click', init);
+    init();
+  </script>
+</body>
+</html>

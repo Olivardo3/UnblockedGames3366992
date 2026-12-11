@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asteroid Drift</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #141b26;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f97316;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    .shell {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 16px;
+      gap: 10px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .stats { display: flex; gap: 18px; font-size: 14px; font-weight: 600; }
+    .stats strong { color: var(--accent); margin-left: 6px; }
+    button {
+      background: #232b38;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #1a0b02; border-color: transparent; }
+    .stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+    canvas {
+      background: #0d121c;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 100%;
+      max-height: 100%;
+      touch-action: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(11, 15, 23, 0.86);
+      backdrop-filter: blur(4px);
+      border-radius: 12px;
+      text-align: center;
+      padding: 24px;
+      gap: 12px;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h1 { font-size: 24px; font-weight: 700; }
+    .overlay p { font-size: 14px; color: var(--muted); max-width: 320px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div class="stats">
+        <span>Score<strong id="score">0</strong></span>
+        <span>Best<strong id="best">0</strong></span>
+        <span>Hull<strong id="hull">3</strong></span>
+      </div>
+      <button id="muteBtn" type="button">Sound: On</button>
+    </div>
+
+    <div class="stage">
+      <canvas id="canvas" width="620" height="420"></canvas>
+      <div id="overlay" class="overlay">
+        <h1 id="overlayTitle">Asteroid Drift</h1>
+        <p id="overlayDesc">Move with Arrow Keys, WASD, or pointer. Press Space or click to fire pulse bolts.</p>
+        <button id="startBtn" class="primary" type="button">Launch Ship</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const hullEl = document.getElementById('hull');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const startBtn = document.getElementById('startBtn');
+    const muteBtn = document.getElementById('muteBtn');
+
+    const BEST_KEY = 'arcadeshelf_asteroid_best';
+    let best = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = String(best);
+
+    let state = 'TITLE_MENU';
+    let muted = false;
+    let audioCtx = null;
+    let score = 0;
+    let hull = 3;
+    let frame = 0;
+    let invuln = 0;
+
+    const ship = { x: 310, y: 360, r: 14, speed: 5.2 };
+    const keys = {};
+    let bullets = [];
+    let rocks = [];
+    const stars = Array.from({ length: 55 }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      s: Math.random() * 1.8 + 0.6,
+      v: Math.random() * 1.2 + 0.4
+    }));
+
+    function tone(f, d = 0.06, type = 'sine') {
+      if (muted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f, audioCtx.currentTime);
+        g.gain.setValueAtTime(0.055, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + d);
+      } catch (_) {}
+    }
+
+    function startGame() {
+      ship.x = canvas.width / 2;
+      ship.y = canvas.height - 54;
+      bullets = [];
+      rocks = [];
+      score = 0;
+      hull = 3;
+      frame = 0;
+      invuln = 0;
+      scoreEl.textContent = '0';
+      hullEl.textContent = '3';
+      state = 'PLAYING';
+      overlay.classList.add('hidden');
+      tone(520, 0.08);
+    }
+
+    function shoot() {
+      if (state !== 'PLAYING') return;
+      bullets.push({ x: ship.x, y: ship.y - 16, dy: -9 });
+      tone(760, 0.04, 'triangle');
+    }
+
+    function update() {
+      for (const st of stars) {
+        st.y += st.v;
+        if (st.y > canvas.height) { st.y = 0; st.x = Math.random() * canvas.width; }
+      }
+      if (state !== 'PLAYING') return;
+      frame++;
+      if (invuln > 0) invuln--;
+
+      if (keys['arrowleft'] || keys['a']) ship.x -= ship.speed;
+      if (keys['arrowright'] || keys['d']) ship.x += ship.speed;
+      if (keys['arrowup'] || keys['w']) ship.y -= ship.speed;
+      if (keys['arrowdown'] || keys['s']) ship.y += ship.speed;
+      ship.x = Math.max(20, Math.min(canvas.width - 20, ship.x));
+      ship.y = Math.max(24, Math.min(canvas.height - 22, ship.y));
+
+      if (frame % Math.max(16, 36 - Math.floor(score / 150)) === 0) {
+        const r = 14 + Math.random() * 18;
+        rocks.push({
+          x: r + Math.random() * (canvas.width - r * 2),
+          y: -r,
+          r,
+          dy: 2.1 + Math.random() * 2 + Math.min(2.5, score / 400),
+          dx: (Math.random() - 0.5) * 1.4,
+          hp: r > 25 ? 2 : 1
+        });
+      }
+
+      bullets.forEach(b => { b.y += b.dy; });
+      bullets = bullets.filter(b => b.y > -12);
+
+      for (const rk of rocks) {
+        rk.x += rk.dx;
+        rk.y += rk.dy;
+        if (rk.x < rk.r || rk.x > canvas.width - rk.r) rk.dx *= -1;
+      }
+
+      for (let i = rocks.length - 1; i >= 0; i--) {
+        const rk = rocks[i];
+        let destroyed = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.hypot(b.x - rk.x, b.y - rk.y) < rk.r + 5) {
+            bullets.splice(j, 1);
+            rk.hp -= 1;
+            if (rk.hp <= 0) {
+              rocks.splice(i, 1);
+              score += 25;
+              scoreEl.textContent = String(score);
+              if (score > best) {
+                best = score;
+                bestEl.textContent = String(best);
+                localStorage.setItem(BEST_KEY, String(best));
+              }
+              tone(300, 0.08, 'sawtooth');
+              destroyed = true;
+            } else {
+              tone(420, 0.04);
+            }
+            break;
+          }
+        }
+        if (destroyed) continue;
+
+        if (invuln === 0 && Math.hypot(ship.x - rk.x, ship.y - rk.y) < rk.r + ship.r - 3) {
+          rocks.splice(i, 1);
+          hull -= 1;
+          hullEl.textContent = String(hull);
+          invuln = 60;
+          tone(140, 0.2, 'sawtooth');
+          if (hull <= 0) {
+            state = 'GAME_OVER';
+            overlayTitle.textContent = 'Ship Disabled';
+            overlayDesc.textContent = `Final Score: ${score} · Best: ${best}`;
+            startBtn.textContent = 'Play Again';
+            overlay.classList.remove('hidden');
+            return;
+          }
+        }
+      }
+      rocks = rocks.filter(rk => rk.y < canvas.height + 40);
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0d121c';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+      for (const st of stars) ctx.fillRect(st.x, st.y, st.s, st.s);
+
+      ctx.fillStyle = '#fb923c';
+      for (const b of bullets) {
+        ctx.beginPath();
+        ctx.roundRect(b.x - 2.5, b.y - 8, 5, 14, 2.5);
+        ctx.fill();
+      }
+
+      for (const rk of rocks) {
+        ctx.fillStyle = rk.hp > 1 ? '#64748b' : '#475569';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(rk.x, rk.y, rk.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (invuln % 8 < 5) {
+        ctx.save();
+        ctx.translate(ship.x, ship.y);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(13, 12);
+        ctx.lineTo(0, 6);
+        ctx.lineTo(-13, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(-4, 9);
+        ctx.lineTo(4, 9);
+        ctx.lineTo(0, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      keys[k] = true;
+      if (k === ' ') {
+        if (state === 'TITLE_MENU' || state === 'GAME_OVER') startGame();
+        else shoot();
+      }
+    });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+    canvas.addEventListener('pointerdown', () => {
+      if (state === 'PLAYING') shoot();
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (state !== 'PLAYING' || e.buttons === 0 && e.pointerType === 'mouse') return;
+      const rect = canvas.getBoundingClientRect();
+      ship.x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      ship.y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    });
+
+    startBtn.addEventListener('click', startGame);
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      muteBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    });
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

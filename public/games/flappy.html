@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sky Hopper</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --surface: #171d26;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    .shell {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 16px;
+      gap: 10px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .scores { display: flex; gap: 18px; font-size: 14px; font-weight: 600; }
+    .scores strong { color: var(--accent); margin-left: 6px; }
+    button {
+      background: #232b38;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #1c1002; border-color: transparent; }
+    .stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+    canvas {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 100%;
+      max-height: 100%;
+      cursor: pointer;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 19, 26, 0.8);
+      backdrop-filter: blur(4px);
+      border-radius: 12px;
+      text-align: center;
+      padding: 24px;
+      gap: 12px;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h1 { font-size: 24px; font-weight: 700; }
+    .overlay p { font-size: 14px; color: var(--muted); max-width: 300px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div class="scores">
+        <span>Score<strong id="score">0</strong></span>
+        <span>Best<strong id="best">0</strong></span>
+      </div>
+      <button id="muteBtn" type="button">Sound: On</button>
+    </div>
+
+    <div class="stage">
+      <canvas id="canvas" width="580" height="420"></canvas>
+      <div id="overlay" class="overlay">
+        <h1 id="overlayTitle">Sky Hopper</h1>
+        <p id="overlayDesc">Click, tap, or press Space / Up Arrow to glide between monolith towers.</p>
+        <button id="startBtn" class="primary" type="button">Start Flight</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const startBtn = document.getElementById('startBtn');
+    const muteBtn = document.getElementById('muteBtn');
+
+    const BEST_KEY = 'arcadeshelf_hopper_best';
+    let best = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = String(best);
+
+    let state = 'TITLE_MENU';
+    let muted = false;
+    let audioCtx = null;
+    let score = 0;
+    let frame = 0;
+
+    const glider = { x: 130, y: 200, vy: 0, r: 12 };
+    let pipes = [];
+
+    function tone(f, d = 0.07) {
+      if (muted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.frequency.setValueAtTime(f, audioCtx.currentTime);
+        g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + d);
+      } catch (_) {}
+    }
+
+    function startGame() {
+      glider.y = 200;
+      glider.vy = -4.2;
+      pipes = [];
+      score = 0;
+      frame = 0;
+      scoreEl.textContent = '0';
+      state = 'PLAYING';
+      overlay.classList.add('hidden');
+      tone(520, 0.06);
+    }
+
+    function flap() {
+      if (state === 'TITLE_MENU' || state === 'GAME_OVER') {
+        startGame();
+        return;
+      }
+      if (state === 'PLAYING') {
+        glider.vy = -6.2;
+        tone(460, 0.05);
+      }
+    }
+
+    function endGame() {
+      state = 'GAME_OVER';
+      tone(160, 0.22);
+      overlayTitle.textContent = 'Flight Ended';
+      overlayDesc.textContent = `Score: ${score} · Best: ${best}`;
+      startBtn.textContent = 'Play Again';
+      overlay.classList.remove('hidden');
+    }
+
+    function update() {
+      if (state !== 'PLAYING') return;
+      frame++;
+      glider.vy += 0.31;
+      glider.y += glider.vy;
+
+      if (frame % 95 === 0) {
+        const gap = 128;
+        const top = 56 + Math.random() * (canvas.height - gap - 112);
+        pipes.push({ x: canvas.width, w: 54, top, gap, passed: false });
+      }
+
+      for (const p of pipes) {
+        p.x -= 2.8;
+        if (!p.passed && p.x + p.w < glider.x) {
+          p.passed = true;
+          score += 1;
+          scoreEl.textContent = String(score);
+          if (score > best) {
+            best = score;
+            bestEl.textContent = String(best);
+            localStorage.setItem(BEST_KEY, String(best));
+          }
+          tone(740, 0.06);
+        }
+        if (
+          glider.x + glider.r > p.x &&
+          glider.x - glider.r < p.x + p.w &&
+          (glider.y - glider.r < p.top || glider.y + glider.r > p.top + p.gap)
+        ) {
+          endGame();
+        }
+      }
+      pipes = pipes.filter(p => p.x + p.w > -20);
+
+      if (glider.y - glider.r < 0 || glider.y + glider.r > canvas.height) {
+        endGame();
+      }
+    }
+
+    function draw() {
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, '#172033');
+      grad.addColorStop(0.65, '#3b2436');
+      grad.addColorStop(1, '#92400e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (const p of pipes) {
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(p.x, 0, p.w, p.top);
+        ctx.strokeRect(p.x, 0, p.w, p.top);
+        ctx.fillRect(p.x, p.top + p.gap, p.w, canvas.height - (p.top + p.gap));
+        ctx.strokeRect(p.x, p.top + p.gap, p.w, canvas.height - (p.top + p.gap));
+      }
+
+      ctx.save();
+      ctx.translate(glider.x, glider.y);
+      ctx.rotate(Math.max(-0.45, Math.min(0.6, glider.vy * 0.07)));
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-14, -10);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(-14, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    canvas.addEventListener('pointerdown', flap);
+    startBtn.addEventListener('click', startGame);
+    window.addEventListener('keydown', e => {
+      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        flap();
+      }
+    });
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      muteBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    });
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "grid-snake",
+    "title": "Grid Snake",
+    "category": "Arcade",
+    "controls": "Arrow Keys / WASD",
+    "description": "Steer the emerald serpent across the grid, collect amber cubes, and avoid walls or your growing tail.",
+    "thumbnail": "/src/assets/images/cover_grid_snake_1797025204042.jpg",
+    "accent": "#10b981",
+    "iframe": "<iframe src=\"/games/snake.html\" title=\"Grid Snake\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "brick-breaker",
+    "title": "Brick Breaker",
+    "category": "Arcade",
+    "controls": "Mouse / Arrow Keys",
+    "description": "Deflect the energy ball with your paddle to shatter layered brick formations across escalating levels.",
+    "thumbnail": "/src/assets/images/cover_brick_breaker_1797025204837.jpg",
+    "accent": "#f97316",
+    "iframe": "<iframe src=\"/games/breakout.html\" title=\"Brick Breaker\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "2048-slide",
+    "title": "2048 Slide",
+    "category": "Puzzle",
+    "controls": "Arrow Keys / Swipe",
+    "description": "Slide numbered ceramic tiles across a 4x4 tray to combine matching values and reach the 2048 tile.",
+    "thumbnail": "/src/assets/images/cover_number_slide_1797025205117.jpg",
+    "accent": "#f59e0b",
+    "iframe": "<iframe src=\"/games/2048.html\" title=\"2048 Slide\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "sky-hopper",
+    "title": "Sky Hopper",
+    "category": "Action",
+    "controls": "Space / Click / Tap",
+    "description": "Pilot a paper-craft glider through narrow monolith canyons with crisp single-tap altitude control.",
+    "thumbnail": "/src/assets/images/cover_sky_hopper_1797025205642.jpg",
+    "accent": "#f59e0b",
+    "iframe": "<iframe src=\"/games/flappy.html\" title=\"Sky Hopper\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "asteroid-drift",
+    "title": "Asteroid Drift",
+    "category": "Action",
+    "controls": "WASD + Space / Click",
+    "description": "Weave through drifting asteroid fields and fire pulse bolts to clear incoming rocks before impact.",
+    "thumbnail": "/src/assets/images/cover_asteroid_drift_1797025205566.jpg",
+    "accent": "#fb923c",
+    "iframe": "<iframe src=\"/games/space-dodger.html\" title=\"Asteroid Drift\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "mine-grid",
+    "title": "Mine Grid",
+    "category": "Puzzle",
+    "controls": "Left Click / Right Click",
+    "description": "Deduce hidden mine coordinates on a 9x9 logic board using adjacent tile counts and tactical flags.",
+    "thumbnail": null,
+    "accent": "#38bdf8",
+    "iframe": "<iframe src=\"/games/minesweeper.html\" title=\"Mine Grid\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "signal-match",
+    "title": "Signal Match",
+    "category": "Puzzle",
+    "controls": "Mouse / Tap",
+    "description": "Uncover and match all eight geometric symbol pairs in as few flips as possible.",
+    "thumbnail": null,
+    "accent": "#10b981",
+    "iframe": "<iframe src=\"/games/memory.html\" title=\"Signal Match\" loading=\"lazy\" allowfullscreen></iframe>"
+  },
+  {
+    "id": "table-rally",
+    "title": "Table Rally",
+    "category": "Classic",
+    "controls": "Mouse / W & S Keys",
+    "description": "Fast-paced 1v1 paddle rally on a classic felt table against an adaptive CPU opponent. First to 7 wins.",
+    "thumbnail": null,
+    "accent": "#10b981",
+    "iframe": "<iframe src=\"/games/pong.html\" title=\"Table Rally\" loading=\"lazy\" allowfullscreen></iframe>"
+  }
+]

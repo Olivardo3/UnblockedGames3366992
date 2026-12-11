@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Signal Match</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --surface: #171d26;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    .shell {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .stats { display: flex; gap: 18px; }
+    .stats strong { color: var(--accent); margin-left: 6px; }
+    button.btn {
+      background: #232b38;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .grid {
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .card {
+      background: #1d2532;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 24px;
+      font-weight: 700;
+      transition: transform 0.14s ease, background-color 0.14s ease;
+    }
+    .card:hover:not(.flipped):not(.matched) { background: #263142; }
+    .card.flipped { background: #2a3649; border-color: rgba(255,255,255,0.2); }
+    .card.matched { background: #0f3a2e; border-color: rgba(16,185,129,0.45); color: #34d399; cursor: default; }
+    .status { font-size: 13px; color: var(--muted); min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div class="stats">
+        <span>Moves<strong id="moves">0</strong></span>
+        <span>Pairs<strong id="pairs">0/8</strong></span>
+      </div>
+      <button id="resetBtn" class="btn" type="button">Shuffle</button>
+    </div>
+
+    <div id="grid" class="grid"></div>
+    <p id="status" class="status">Flip two tiles to find all 8 matching geometric pairs.</p>
+  </div>
+
+  <script>
+    const SYMBOLS = ['◆', '▲', '●', '■', '★', '✦', '⬡', '✚'];
+    const COLORS = ['#38bdf8', '#f59e0b', '#f43f5e', '#10b981', '#eab308', '#fb923c', '#a78bfa', '#e2e8f0'];
+    const gridEl = document.getElementById('grid');
+    const movesEl = document.getElementById('moves');
+    const pairsEl = document.getElementById('pairs');
+    const statusEl = document.getElementById('status');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let cards = [];
+    let flipped = [];
+    let lock = false;
+    let moves = 0;
+    let matchedCount = 0;
+
+    function init() {
+      const deck = [];
+      SYMBOLS.forEach((sym, i) => {
+        deck.push({ id: i, sym, color: COLORS[i], flipped: false, matched: false });
+        deck.push({ id: i, sym, color: COLORS[i], flipped: false, matched: false });
+      });
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      cards = deck;
+      flipped = [];
+      lock = false;
+      moves = 0;
+      matchedCount = 0;
+      movesEl.textContent = '0';
+      pairsEl.textContent = '0/8';
+      statusEl.textContent = 'Flip two tiles to find all 8 matching geometric pairs.';
+      render();
+    }
+
+    function pick(idx) {
+      if (lock || cards[idx].flipped || cards[idx].matched) return;
+      cards[idx].flipped = true;
+      flipped.push(idx);
+      render();
+
+      if (flipped.length === 2) {
+        moves++;
+        movesEl.textContent = String(moves);
+        const [a, b] = flipped;
+        if (cards[a].id === cards[b].id) {
+          cards[a].matched = true;
+          cards[b].matched = true;
+          matchedCount++;
+          pairsEl.textContent = `${matchedCount}/8`;
+          flipped = [];
+          render();
+          if (matchedCount === 8) {
+            statusEl.textContent = `Board cleared in ${moves} moves!`;
+          }
+        } else {
+          lock = true;
+          setTimeout(() => {
+            cards[a].flipped = false;
+            cards[b].flipped = false;
+            flipped = [];
+            lock = false;
+            render();
+          }, 600);
+        }
+      }
+    }
+
+    function render() {
+      gridEl.innerHTML = '';
+      cards.forEach((c, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'card';
+        if (c.flipped) btn.classList.add('flipped');
+        if (c.matched) btn.classList.add('matched');
+        if (c.flipped || c.matched) {
+          btn.textContent = c.sym;
+          btn.style.color = c.color;
+        } else {
+          btn.textContent = '';
+        }
+        btn.addEventListener('click', () => pick(idx));
+        gridEl.appendChild(btn);
+      });
+    }
+
+    resetBtn.addEventListener('click', init);
+    init();
+  </script>
+</body>
+</html>
